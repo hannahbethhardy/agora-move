@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Agora Owl · bringing your things over</title>
+<style>body{font:17px/1.5 system-ui,sans-serif;color:#1d2b3a;text-align:center;padding:40px 20px}a{color:#2f6f6a}</style>
+</head>
+<body>
+<p id="m">🦉 Bringing your saved things over…</p>
+<script>
+// Agora Owl moved to https://agoraowl.org. Things saved in a browser stay with the address they were saved at, so this
+// page (still at the old address) reads Agora Owl's saved items (keys starting "rr_") and carries them straight back
+// to agoraowl.org in the part of the link after "#", which browsers never send to any server. Nothing is uploaded.
+(async function () {
+  var ALLOWED = ["https://agoraowl.org", "https://www.agoraowl.org"];
+  var p = new URLSearchParams(location.search), to = p.get("to") || "", back = p.get("back") || "/";
+  var m = document.getElementById("m");
+  if (ALLOWED.indexOf(to) < 0) {
+    m.innerHTML = 'Agora Owl has moved to <a href="https://agoraowl.org/">agoraowl.org</a>. Open it and click <strong>Bring my saved things over</strong>.';
+    return;
+  }
+  if (!/^\/[A-Za-z0-9._\-\/]*$/.test(back)) back = "/";
+  var data = {};
+  for (var i = 0; i < localStorage.length; i++) {
+    var k = localStorage.key(i);
+    if (k && k.indexOf("rr_") === 0 && k !== "rr_local_tree" && k !== "rr_moved" && k !== "rr_move_hide") data[k] = localStorage.getItem(k);
+  }
+  async function pack(obj) {
+    var bytes = new TextEncoder().encode(JSON.stringify(obj)), kind = "j";
+    if (window.CompressionStream) {
+      var s = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+      bytes = new Uint8Array(await new Response(s).arrayBuffer()); kind = "z";
+    }
+    var bin = "";
+    for (var j = 0; j < bytes.length; j += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(j, j + 32768));
+    return kind + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  // A web link can only be so long: if everything won't fit, leave out the biggest items and say which.
+  var skipped = [], packed = await pack(data);
+  while (packed.length > 1500000 && Object.keys(data).length) {
+    var big = Object.keys(data).sort(function (a, b) { return data[b].length - data[a].length; })[0];
+    skipped.push(big); delete data[big]; packed = await pack(data);
+  }
+  location.replace(to + back + "#rrmove=" + packed + (skipped.length ? "&skip=" + encodeURIComponent(skipped.join(",")) : ""));
+})();
+</script>
+</body>
+</html>
